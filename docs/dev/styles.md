@@ -127,7 +127,9 @@
   a length in pixels (`[12px]`), except to the utilities that take a factor (`scale-*`, `takes_factor`) and after a
   `number:` hint, where it stays bare (`scale-(--press)` is `scale-[0.97]`). A `var(--name)` inside an arbitrary
   value is replaced the same way (`rounded-[var(--radius)]` is `rounded-[12px]`); other functions there stay as
-  written. When the design
+  written. An arbitrary length may be a `calc()` that adds and subtracts lengths, worked out when the class is parsed
+  (`utilities::calc_sum`, so `rounded-[calc(var(--radius)-1px)]` is `rounded-[11px]`); a bare number, `*`, `/`,
+  percentages, nested parentheses and `env()` outside padding and margin leave it unknown. When the design
   tokens the app draws with change (`Core::set_tokens`, `set_host_tokens`; a host's keep the app's names they lack,
   `Tokens::over`), `Core::class_tokens_changed` drops the cached strings that name tokens and resolves
   their nodes (and the app's classes on Rust components) again; when the names change, every class.

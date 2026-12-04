@@ -2346,6 +2346,54 @@ fn var_of_a_token_in_an_arbitrary_value() {
     assert_eq!(list.unknown().len(), 3, "{:?}", list.unknown());
 }
 
+/// A `calc()` that adds and subtracts lengths in an arbitrary length,
+/// worked out when the class is parsed; with a token in it, it follows the
+/// tokens through `var()`.
+#[test]
+fn arbitrary_lengths_take_calc_sums() {
+    let ui = ui_theme();
+    let radius = ui.number("radius").unwrap();
+    let s = styled("rounded-[calc(var(--radius)-1px)]");
+    assert_eq!(s.view.border_radius, px(radius - 1.0));
+    let s = styled("rounded-[calc(var(--radius)_+_0.5rem)]");
+    assert_eq!(s.view.border_radius, px(radius + 8.0));
+    let s = styled("rounded-[calc(6px-1px)] p-[calc(4px+0.25rem)] w-[calc(100px-var(--radius))]");
+    assert_eq!(s.view.border_radius, px(5.0));
+    assert_eq!(s.layout.padding.top, taffy::LengthPercentage::length(8.0));
+    assert_eq!(
+        s.layout.size.width,
+        taffy::Dimension::length(100.0 - radius)
+    );
+    let s = styled("border-[calc(1px+1px)] rounded-[calc(-2px+6px)]");
+    assert_eq!(s.view.borders.widths.to_array().map(|w| w.0), [2.0; 4]);
+    assert_eq!(s.view.border_radius, px(4.0));
+    // Signs: a negative term after an operator, spaced operators.
+    let s = styled("rounded-[calc(4px+-2px)] p-[calc(1rem_-_2px)] m-[calc(4px--2px)]");
+    assert_eq!(s.view.border_radius, px(2.0));
+    assert_eq!(s.layout.padding.top, taffy::LengthPercentage::length(14.0));
+    assert_eq!(
+        s.layout.margin.top,
+        taffy::LengthPercentageAuto::length(6.0)
+    );
+    // Naming a token makes the class follow the tokens; plain sums don't.
+    assert_ne!(
+        parse(&themed(), "rounded-[calc(var(--radius)-1px)]").deps() & deps::THEME,
+        0
+    );
+    assert_eq!(
+        parse(&themed(), "rounded-[calc(6px-1px)]").deps() & deps::THEME,
+        0
+    );
+    // What CSS rejects or a class can't work out when parsed stays unknown.
+    let list = parse(
+        &themed(),
+        "rounded-[calc(var(--nope)-1px)] rounded-[calc(var(--radius)*2)] \
+         w-[calc(50%-1px)] rounded-[calc(4px+2)] rounded-[calc(4px-)] rounded-[calc((4px+2px)-1px)] \
+         rounded-[calc(1px+calc(2px))] rounded-[calc(calc(1px)+2px)] rounded-[calc(0+1px)]",
+    );
+    assert_eq!(list.unknown().len(), 9, "{:?}", list.unknown());
+}
+
 /// `bg-[image:…]`: Tailwind's type hint for an arbitrary background image.
 /// The gradient after it is drawn as the one written without the hint.
 mod bg_image_hint {

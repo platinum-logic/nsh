@@ -939,6 +939,12 @@ fn ring_length(theme: &Theme, value: &str) -> Option<f32> {
 
 fn class_length(theme: &Theme, value: &str) -> Option<f32> {
     let value = value.trim();
+    if let Some(sum) = value
+        .strip_prefix("calc(")
+        .and_then(|v| v.strip_suffix(')'))
+    {
+        return calc_sum(theme, sum);
+    }
     if css::number(value).is_some_and(|n| n != 0.0) {
         return None;
     }
@@ -946,6 +952,34 @@ fn class_length(theme: &Theme, value: &str) -> Option<f32> {
         return css::number(n).map(|n| n * theme.rem);
     }
     css::length(value)
+}
+
+/// A `calc()` that adds and subtracts lengths (`12px-1px`, `1rem + 2px`,
+/// a token's value in place of its `var()`), worked out when the class is
+/// parsed. The operators need no spaces, as Tailwind CSS adds them; a `+`
+/// or `-` that follows no term is a sign. Each term is a length (a bare
+/// number, `0` too, is not one inside `calc()`); anything else in it (`*`,
+/// `/`, percentages, `env()`, parentheses, so no nested `calc()`) leaves
+/// the class unknown.
+fn calc_sum(theme: &Theme, s: &str) -> Option<f32> {
+    if s.contains(['(', ')']) {
+        return None;
+    }
+    let length = |t: &str| css::number(t).is_none().then(|| class_length(theme, t))?;
+    let (mut total, mut sign, mut start, mut term) = (0.0, 1.0, 0, false);
+    for (i, c) in s.char_indices() {
+        match c {
+            '+' | '-' if term => {
+                total += sign * length(&s[start..i])?;
+                sign = if c == '-' { -1.0 } else { 1.0 };
+                start = i + 1;
+                term = false;
+            }
+            c if !c.is_whitespace() => term = true,
+            _ => {}
+        }
+    }
+    Some(total + sign * length(&s[start..])?)
 }
 
 /// A length value of a spacing-like utility: steps, `px`, fractions,
